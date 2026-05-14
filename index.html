@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a2e;
+    --text: #e0e0e0;
+    --text-dim: #888;
+    --accent: #e85d5d;
+    --accent-glow: rgba(232, 93, 93, 0.3);
+    --green: #4caf84;
+    --green-glow: rgba(76, 175, 132, 0.3);
+    --blue: #5b9bd5;
+    --blue-glow: rgba(91, 155, 213, 0.3);
+    --ring-bg: #252540;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app {
+    background: var(--surface);
+    border-radius: 28px;
+    padding: 48px 44px 40px;
+    width: 420px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05);
+  }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 36px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 14px;
+    padding: 4px;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 10px 0;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    color: var(--text-dim);
+    border: none;
+    background: transparent;
+  }
+
+  .tab.active {
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+  }
+
+  .tab.active.pomodoro { color: var(--accent); }
+  .tab.active.short { color: var(--green); }
+  .tab.active.long { color: var(--blue); }
+
+  .timer-ring {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 0 auto 36px;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: center;
+    transition: stroke 0.3s ease;
+  }
+
+  .ring-progress.short { stroke: var(--green); }
+  .ring-progress.long { stroke: var(--blue); }
+
+  .timer-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .time {
+    font-size: 64px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -2px;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .status {
+    font-size: 13px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  .controls {
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+    margin-bottom: 32px;
+  }
+
+  .btn {
+    padding: 14px 32px;
+    border-radius: 14px;
+    border: none;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    letter-spacing: 0.5px;
+  }
+
+  .btn:active { transform: scale(0.96); }
+
+  .btn-start {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+  .btn-start:hover { box-shadow: 0 6px 28px var(--accent-glow); }
+
+  .btn-start.short {
+    background: var(--green);
+    box-shadow: 0 4px 20px var(--green-glow);
+  }
+  .btn-start.long {
+    background: var(--blue);
+    box-shadow: 0 4px 20px var(--blue-glow);
+  }
+
+  .btn-reset {
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+  }
+  .btn-reset:hover { background: rgba(255,255,255,0.1); }
+
+  .sessions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .session-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.1);
+    transition: all 0.3s ease;
+  }
+
+  .session-dot.done { background: var(--accent); }
+  .session-dot.done.short { background: var(--green); }
+  .session-dot.done.long { background: var(--blue); }
+
+  .footer {
+    text-align: center;
+    margin-top: 28px;
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="tabs">
+    <button class="tab active pomodoro" data-mode="pomodoro">番茄钟</button>
+    <button class="tab short" data-mode="short">短休息</button>
+    <button class="tab long" data-mode="long">长休息</button>
+  </div>
+
+  <div class="timer-ring">
+    <svg width="280" height="280" viewBox="0 0 280 280">
+      <circle class="ring-bg" cx="140" cy="140" r="124"/>
+      <circle class="ring-progress" id="ring" cx="140" cy="140" r="124"
+              stroke-dasharray="779.1" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display">
+      <span class="time" id="time">25:00</span>
+      <span class="status" id="status">准备开始</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-start" id="startBtn">开始</button>
+    <button class="btn btn-reset" id="resetBtn">重置</button>
+  </div>
+
+  <div class="sessions" id="sessions"></div>
+
+  <div class="footer">
+    <span>空格键 开始/暂停</span>
+  </div>
+</div>
+
+<script>
+const CIRCUMFERENCE = 2 * Math.PI * 124; // ~779.1
+
+const MODES = {
+  pomodoro: { label: '番茄钟', minutes: 25, color: '#e85d5d', cssClass: 'pomodoro' },
+  short:    { label: '短休息', minutes: 5,  color: '#4caf84', cssClass: 'short' },
+  long:     { label: '长休息', minutes: 15, color: '#5b9bd5', cssClass: 'long' },
+};
+
+let currentMode = 'pomodoro';
+let timeLeft = MODES.pomodoro.minutes * 60;
+let totalTime = MODES.pomodoro.minutes * 60;
+let timerId = null;
+let isRunning = false;
+let sessions = [];
+
+const ring = document.getElementById('ring');
+const timeEl = document.getElementById('time');
+const statusEl = document.getElementById('status');
+const startBtn = document.getElementById('startBtn');
+const resetBtn = document.getElementById('resetBtn');
+const sessionsEl = document.getElementById('sessions');
+const tabs = document.querySelectorAll('.tab');
+
+function formatTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function updateRing() {
+  const fraction = timeLeft / totalTime;
+  const offset = CIRCUMFERENCE * (1 - fraction);
+  ring.style.strokeDashoffset = offset;
+}
+
+function updateDisplay() {
+  timeEl.textContent = formatTime(timeLeft);
+  updateRing();
+  document.title = `${formatTime(timeLeft)} - ${MODES[currentMode].label}`;
+}
+
+function updateButtonStyle() {
+  const cls = MODES[currentMode].cssClass;
+  startBtn.className = `btn btn-start ${cls}`;
+  ring.className = `ring-progress ${cls}`;
+}
+
+function setMode(mode) {
+  if (isRunning) pause();
+  currentMode = mode;
+  timeLeft = MODES[mode].minutes * 60;
+  totalTime = MODES[mode].minutes * 60;
+  statusEl.textContent = '准备开始';
+
+  tabs.forEach(t => {
+    t.classList.remove('active');
+    if (t.dataset.mode === mode) t.classList.add('active');
+  });
+
+  updateDisplay();
+  updateButtonStyle();
+  updateSessions();
+}
+
+function updateSessions() {
+  sessionsEl.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'session-dot';
+    if (i < sessions.length) {
+      const cls = MODES[sessions[i]].cssClass;
+      dot.classList.add('done', cls);
+    }
+    sessionsEl.appendChild(dot);
+  }
+}
+
+function playSound() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const notes = currentMode === 'pomodoro' ? [523, 659, 784] : [784, 659, 523];
+  notes.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.4);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + i * 0.15);
+    osc.stop(ctx.currentTime + i * 0.15 + 0.4);
+  });
+}
+
+function notify(title, body) {
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body, icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🍅</text></svg>' });
+  }
+}
+
+function tick() {
+  if (timeLeft <= 0) return complete();
+  timeLeft -= 1;
+  updateDisplay();
+}
+
+function complete() {
+  clearInterval(timerId);
+  timerId = null;
+  isRunning = false;
+
+  playSound();
+  const label = MODES[currentMode].label;
+
+  if (currentMode === 'pomodoro') {
+    sessions.push('pomodoro');
+    notify('番茄钟完成！', `${label}结束，休息一下吧~`);
+    // 每4个番茄钟后长休息，否则短休息
+    const nextMode = sessions.length % 4 === 0 ? 'long' : 'short';
+    setMode(nextMode);
+  } else {
+    sessions.push(currentMode);
+    notify('休息结束！', `${label}结束，继续下一个番茄钟吧~`);
+    if (currentMode === 'long') sessions = [];
+    setMode('pomodoro');
+  }
+
+  updateSessions();
+  startBtn.textContent = '开始';
+  start();
+}
+
+function start() {
+  if (timerId) return;
+  if (timeLeft <= 0) {
+    timeLeft = MODES[currentMode].minutes * 60;
+    totalTime = timeLeft;
+    updateDisplay();
+  }
+  isRunning = true;
+  statusEl.textContent = `${MODES[currentMode].label}中...`;
+  startBtn.textContent = '暂停';
+  tick();
+  timerId = setInterval(tick, 1000);
+}
+
+function pause() {
+  clearInterval(timerId);
+  timerId = null;
+  isRunning = false;
+  statusEl.textContent = '已暂停';
+  startBtn.textContent = '开始';
+}
+
+function toggle() {
+  isRunning ? pause() : start();
+}
+
+function reset() {
+  pause();
+  timeLeft = MODES[currentMode].minutes * 60;
+  totalTime = timeLeft;
+  statusEl.textContent = '准备开始';
+  updateDisplay();
+}
+
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => setMode(tab.dataset.mode));
+});
+
+startBtn.addEventListener('click', toggle);
+resetBtn.addEventListener('click', reset);
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    toggle();
+  }
+});
+
+// 请求通知权限
+if ('Notification' in window && Notification.permission === 'default') {
+  Notification.requestPermission();
+}
+
+// 初始化
+ring.style.strokeDasharray = CIRCUMFERENCE;
+ring.style.strokeDashoffset = '0';
+updateDisplay();
+updateSessions();
+</script>
+</body>
+</html>
